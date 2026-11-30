@@ -1,6 +1,14 @@
 # Modelo Entidade-Relacionamento inicial
 
-O modelo abaixo orientará a persistência no MySQL na segunda fase.
+O modelo abaixo descreve os conceitos do atendimento. A API persiste esses conceitos em SQLite. O atendimento não é uma tabela separada: atendente, guichê e horários ficam na senha, e cada transição gera um evento de auditoria. O arquivo `backend/database/schema.sql` continua como referência MySQL, sem ser o banco executado.
+
+| Conceito | Tabela SQLite |
+| --- | --- |
+| ATENDENTE | `users` |
+| GUICHE | `counters` |
+| SENHA e ATENDIMENTO | `tickets` |
+| EVENTO_AUDITORIA | `events` |
+| Alternância da fila | `queue_state` |
 
 ```mermaid
 erDiagram

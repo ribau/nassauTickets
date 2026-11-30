@@ -1,106 +1,116 @@
-import { useEffect, useState } from 'react'
-import QueueSummary from './components/QueueSummary.jsx'
-import TicketOption from './components/TicketOption.jsx'
-import { createTicket } from './services/ticketService.js'
+import { useCallback, useEffect, useState } from 'react'
+import Management from './components/Management.jsx'
+import Panel from './components/Panel.jsx'
+import ServiceDesk from './components/ServiceDesk.jsx'
+import Totem from './components/Totem.jsx'
+import { formatDay } from './format.js'
+import { api } from './services/api.js'
 
-const ticketTypes = [
-  { code: 'SP', title: 'Atendimento prioritário', description: 'Para pessoas com direito a atendimento preferencial.', tone: 'violet' },
-  { code: 'SG', title: 'Atendimento geral', description: 'Para cadastros, coletas e demais serviços do laboratório.', tone: 'blue' },
-  { code: 'SE', title: 'Retirada de exames', description: 'Fluxo rápido para resultados que já estão disponíveis.', tone: 'green' },
+const PAGES = [
+  ['totem', 'Totem'],
+  ['painel', 'Painel'],
+  ['atendimento', 'Atendimento'],
 ]
 
-function App() {
-  const [counters, setCounters] = useState({ SP: 0, SG: 0, SE: 0 })
-  const [issuedTickets, setIssuedTickets] = useState([])
-  const [currentTicket, setCurrentTicket] = useState(null)
+export default function App() {
+  const [page, setPage] = useState('totem')
+  const [status, setStatus] = useState(null)
+  const [loaded, setLoaded] = useState(false)
+  const [panel, setPanel] = useState([])
+  const [offline, setOffline] = useState(false)
+  const [user, setUser] = useState(null)
+  const [ticket, setTicket] = useState(null)
+  const [actionError, setActionError] = useState('')
+  const [message, setMessage] = useState('')
+
+  const refresh = useCallback(async () => {
+    try {
+      const [nextStatus, nextPanel] = await Promise.all([api('/status'), api('/panel')])
+      setStatus(nextStatus)
+      setPanel(nextPanel)
+      setOffline(false)
+      return true
+    } catch {
+      setStatus(null)
+      setPanel([])
+      setOffline(true)
+      return false
+    } finally {
+      setLoaded(true)
+    }
+  }, [])
+
+  const run = useCallback(async (action) => {
+    setActionError('')
+    setMessage('')
+    try {
+      await action()
+      await refresh()
+      return true
+    } catch (error) {
+      if (!error.status) {
+        setStatus(null)
+        setPanel([])
+        setOffline(true)
+      } else {
+        setActionError(error.message)
+      }
+      return false
+    }
+  }, [refresh])
 
   useEffect(() => {
-    document.title = currentTicket
-      ? `${currentTicket.number} | nassauTickets`
-      : 'nassauTickets | Laboratório'
-  }, [currentTicket])
+    refresh()
+    api('/me').then(setUser).catch((error) => {
+      if (error.status === 401) setUser(null)
+    })
+    const id = setInterval(refresh, 5000)
+    return () => clearInterval(id)
+  }, [refresh])
 
-  function handleIssue(type) {
-    const nextSequence = counters[type] + 1
-    const ticket = createTicket(type, nextSequence)
+  useEffect(() => {
+    if (page === 'gestao' && !user?.manager) setPage('atendimento')
+  }, [page, user])
 
-    setCounters((current) => ({ ...current, [type]: nextSequence }))
-    setIssuedTickets((current) => [ticket, ...current].slice(0, 5))
-    setCurrentTicket(ticket)
-  }
+  useEffect(() => {
+    const titles = {
+      totem: 'Totem',
+      painel: 'Painel',
+      atendimento: 'Atendimento',
+      gestao: 'Gestão',
+    }
+    document.title = `${titles[page]} | nassauTickets`
+  }, [page])
 
   return (
     <div className="app-shell">
       <header className="topbar">
-        <a className="brand" href="#inicio" aria-label="nassauTickets - início">
+        <a className="brand" href="#totem" onClick={(event) => { event.preventDefault(); setPage('totem') }}>
           <span className="brand-mark">n</span>
           <span>nassau<strong>Tickets</strong></span>
         </a>
-        <span className="phase-badge">Fase 1</span>
+        <nav className="main-nav" aria-label="Navegação principal">
+          {PAGES.map(([id, label]) => (
+            <button key={id} className="nav-button" type="button" aria-current={page === id ? 'page' : undefined} onClick={() => setPage(id)}>{label}</button>
+          ))}
+          {user?.manager && (
+            <button className="nav-button" type="button" aria-current={page === 'gestao' ? 'page' : undefined} onClick={() => setPage('gestao')}>Gestão</button>
+          )}
+        </nav>
       </header>
-
-      <main id="inicio">
-        <section className="hero">
-          <div>
-            <span className="eyebrow">Laboratório de Análises Clínicas</span>
-            <h1>Seu atendimento começa aqui.</h1>
-            <p>Escolha o serviço desejado para emitir uma senha. O atendimento ocorre das 7h às 17h.</p>
-          </div>
-          <div className="status-card" aria-label="Status do atendimento">
-            <span className="status-dot" aria-hidden="true" />
-            <div>
-              <strong>Atendimento aberto</strong>
-              <small>Protótipo local para a primeira entrega</small>
-            </div>
-          </div>
-        </section>
-
-        <section className="ticket-section" aria-labelledby="ticket-heading">
-          <div className="section-heading">
-            <div>
-              <span className="eyebrow">Totem de autoatendimento</span>
-              <h2 id="ticket-heading">Qual atendimento você precisa?</h2>
-            </div>
-            <p>Toque em uma opção para gerar sua senha.</p>
-          </div>
-
-          <div className="ticket-grid">
-            {ticketTypes.map((ticketType) => (
-              <TicketOption key={ticketType.code} {...ticketType} onIssue={handleIssue} />
-            ))}
-          </div>
-        </section>
-
-        <section className="lower-grid">
-          <article className="receipt-card" aria-live="polite">
-            <span className="eyebrow">Senha emitida</span>
-            {currentTicket ? (
-              <>
-                <span className="ticket-number">{currentTicket.number}</span>
-                <p>Aguarde a chamada no painel. Guarde este número.</p>
-                <time dateTime={currentTicket.createdAt.toISOString()}>
-                  Emitida às {currentTicket.createdAt.toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}
-                </time>
-              </>
-            ) : (
-              <div className="empty-state">
-                <span aria-hidden="true">#</span>
-                <p>Sua senha aparecerá aqui após a escolha do atendimento.</p>
-              </div>
-            )}
-          </article>
-
-          <QueueSummary tickets={issuedTickets} counters={counters} />
-        </section>
+      <main id="conteudo">
+        {offline && <p className="notice notice-error" role="alert">Sistema indisponível. Verifique a conexão com o servidor. Nenhum dado em tempo real está sendo exibido.</p>}
+        {actionError && <p className="notice notice-error" role="alert">{actionError}</p>}
+        {message && <p className="notice" role="status">{message}</p>}
+        {page === 'totem' && <Totem status={status} loaded={loaded} offline={offline} ticket={ticket} run={run} onTicket={setTicket} />}
+        {page === 'painel' && <Panel panel={panel} offline={offline} />}
+        {page === 'atendimento' && <ServiceDesk user={user} setUser={setUser} status={status} offline={offline} run={run} onMessage={setMessage} />}
+        {page === 'gestao' && user?.manager && <Management status={status} offline={offline} run={run} onMessage={setMessage} />}
       </main>
-
       <footer>
         <span>nassauTickets</span>
-        <span>Protótipo acadêmico · 2026</span>
+        <span>{status?.date ? formatDay(status.date) : 'Laboratório de análises clínicas'}</span>
       </footer>
     </div>
   )
 }
-
-export default App
-
