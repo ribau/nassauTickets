@@ -20,6 +20,7 @@ test('fila alterna SP com SE e SG e preserva ordem por tipo', () => {
 })
 
 test('rechamada é opcional para iniciar e obrigatória para ausência', () => {
+  assert.equal(transition('AGUARDANDO', 'DESCARTADA'), 'DESCARTADA')
   assert.equal(transition('CHAMADA', 'EM_ATENDIMENTO'), 'EM_ATENDIMENTO')
   assert.equal(transition('CHAMADA_NOVAMENTE', 'NAO_COMPARECEU'), 'NAO_COMPARECEU')
   assert.throws(() => transition('CHAMADA', 'NAO_COMPARECEU'))
