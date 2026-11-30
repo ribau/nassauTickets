@@ -1,3 +1,4 @@
+/** Formatação do protótipo da fase 1. A emissão oficial é feita pela API. */
 const pad = (value, size) => String(value).padStart(size, '0')
 
 export function createTicket(type, sequence, now = new Date()) {
