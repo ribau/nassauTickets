@@ -1,4 +1,4 @@
-# Requisitos iniciais
+# Requisitos do sistema
 
 Este documento resume a especificação fornecida. A fase 1 entregou o protótipo de emissão. A fase 2 está implementada na API e nas telas de totem, guichê, painel e gestão.
 
@@ -14,7 +14,7 @@ Este documento resume a especificação fornecida. A fase 1 entregou o protótip
 | RF06 | Marcar como não compareceu após duas chamadas sem atendimento. | Fase 2 | Implementado |
 | RF07 | Descartar senhas pendentes após as 17h e concluir atendimentos iniciados. | Fase 2 | Implementado |
 | RF08 | Autenticar atendentes e oferecer perfil adicional de gestor. | Fase 2 | Implementado |
-| RF09 | Emitir relatórios diário, mensal, detalhado, de tempo médio e auditoria. | Fase 2 | Implementado |
+| RF09 | Emitir relatórios diário, mensal, detalhado, de tempo médio geral e por tipo, e de auditoria. | Fase 2 | Implementado |
 | RF10 | Registrar atendente, guichê e horários de cada etapa do atendimento. | Fase 2 | Implementado |
 
 ## Regras de negócio
@@ -27,6 +27,7 @@ Este documento resume a especificação fornecida. A fase 1 entregou o protótip
 - **RN06:** a senha transita por EMITIDA, AGUARDANDO, CHAMADA, CHAMADA_NOVAMENTE, EM_ATENDIMENTO e ATENDIDA, podendo terminar em NÃO_COMPARECEU.
 - **RN07:** o painel mostra apenas as cinco últimas senhas efetivamente chamadas.
 - **RN08:** duas solicitações simultâneas de atendentes não podem reservar a mesma senha.
+- **RN09:** a primeira chamada de cada expediente dá preferência a SP. Em cada tipo, a senha mais antiga é chamada primeiro.
 
 Decisão de implementação do RF07: a partir das 17h, somente senhas `AGUARDANDO` passam a `DESCARTADA`. Chamada e rechamada ficam bloqueadas. Início, conclusão e não comparecimento de uma senha já chamada continuam disponíveis. Antes das 7h não há descarte das senhas do próprio dia.
 
@@ -39,6 +40,20 @@ Decisão de implementação do RF07: a partir das 17h, somente senhas `AGUARDAND
 - **RNF05 - Disponibilidade:** frontend e painel devem informar indisponibilidade da API sem exibir dados incorretos.
 - **RNF06 - Auditoria:** eventos de chamada e atendimento devem ser rastreáveis e não editáveis pelo atendente.
 - **RNF07 - Desempenho:** operações comuns devem responder em até dois segundos em condições normais.
+
+## Acompanhamento do atendimento
+
+Em **Gestão**, consulte o dia ou o mês para comparar emissão, conclusão e tempo médio por tipo. O tempo médio mede o intervalo do início à finalização dos atendimentos concluídos. As referências da especificação são 15 minutos para SP, 5 minutos para SG e em geral menos de 2 minutos para SE.
+
+A taxa de senhas não atendidas é a soma dos estados `NÃO_COMPARECEU` e `DESCARTADA`, dividida pelo total de senhas emitidas no período. Compare o indicador com a referência histórica de aproximadamente 5% após o fechamento do período. O atendente registra a ausência depois da segunda chamada e o sistema descarta as senhas em espera no fechamento.
+
+O relatório detalhado preenche os campos de atendimento para senhas concluídas. A auditoria conserva atendente, guichê e horários das chamadas e das mudanças de estado, inclusive em caso de ausência. O CSV inclui o detalhamento, a auditoria e os indicadores.
+
+## Disponibilidade e recuperação
+
+Se a API falhar, o Totem informa a indisponibilidade e bloqueia a emissão. O painel oculta a lista de chamadas e o guichê bloqueia operações que dependem da API. A interface volta a consultar o servidor periodicamente.
+
+Para recuperar um banco perdido, pare a API e restaure uma cópia íntegra do SQLite. Faça cópias com a API parada ou use um backup consistente do SQLite enquanto ela estiver em execução. Após reiniciar, confira a fila, a auditoria e os guichês. Os atendentes precisam fazer login novamente.
 
 ## Critérios de aceite da fase 1
 

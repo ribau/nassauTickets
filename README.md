@@ -9,9 +9,10 @@ Aplicar React, organização de projeto, documentação e versionamento com Git/
 ## Tecnologias
 
 - React 19 e Vite
-- Node.js 22, com o módulo `node:sqlite`
+- Node.js 22, com `node:http` e `node:sqlite`
 - JavaScript
-- O arquivo `backend/database/schema.sql` permanece como referência MySQL e não é o banco usado pela API
+
+O projeto roda em uma máquina. O servidor HTTP do Node serve a API e o frontend compilado. O SQLite guarda os dados em disco e usa transações para impedir que dois guichês reservem a mesma senha. Essa configuração simplifica a instalação acadêmica, pois dispensa um serviço de banco separado. O [esquema MySQL](backend/database/schema.sql) documenta a alternativa indicada no enunciado. Uma implantação com várias instâncias da API exigiria rever a persistência e o armazenamento das sessões.
 
 ## Visão geral
 
@@ -81,7 +82,8 @@ Acesse `http://127.0.0.1:3001`. A variável `DB_PATH` troca o arquivo SQLite e `
 - Emissão e chamadas, inclusive a rechamada, ocorrem das 7h às 17h no fuso `America/Fortaleza`.
 - A partir das 17h, senhas que ainda estão aguardando são descartadas. Uma senha já chamada pode ser iniciada, concluída ou marcada como não compareceu.
 - O painel mostra somente as cinco últimas senhas chamadas.
-- Relatórios e auditoria são exclusivos do gestor.
+- As chamadas alternam entre SP e uma senha não prioritária quando há ambas na fila. Na vez não prioritária, SE precede SG. Dentro de cada tipo, vale a ordem de emissão.
+- Relatórios e auditoria são exclusivos do gestor. A consulta diária ou mensal mostra tempo médio por tipo e a taxa de senhas não atendidas.
 - Senhas e eventos com mais de 365 dias são removidos.
 
 ## Branches
@@ -99,11 +101,13 @@ O desenvolvimento é feito primeiro em `dev` e depois integrado a `main`.
 
 ## Vídeo
 
-A gravação de até um minuto fica a cargo do integrante. Antes da entrega, incluir o arquivo na raiz do repositório, conferir a URL pública no Teams e confirmar que o vídeo reproduz a partir dessa raiz.
+[Apresentação narrada do nassauTickets](apresentacao-nassautickets.webm) (59 segundos). A demonstração acompanha a mesma senha do Totem ao relatório de Gestão.
 
 ## Documentação
 
 - [Requisitos](docs/requirements/requisitos.md)
+- [Casos de uso](docs/requirements/casos-de-uso.md)
 - [Modelo de dados](docs/mer/modelo-entidade-relacionamento.md)
 - [Diagramas](docs/models/uml/diagramas.md)
+- [Protótipos das telas](docs/mockups/README.md)
 - [Backend](backend/README.md)
