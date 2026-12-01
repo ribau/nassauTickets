@@ -47,8 +47,7 @@ CREATE TABLE IF NOT EXISTS events (
 );
 CREATE TABLE IF NOT EXISTS queue_state (
   id INTEGER PRIMARY KEY CHECK (id = 1),
-  previous_type TEXT,
-  previous_nonpriority TEXT
+  previous_type TEXT
 );
 INSERT OR IGNORE INTO queue_state (id) VALUES (1);
 `
@@ -82,6 +81,13 @@ function shiftDay(day, amount) {
   const date = new Date(`${day}T12:00:00.000Z`)
   date.setUTCDate(date.getUTCDate() + amount)
   return date.toISOString().slice(0, 10)
+}
+
+function averageServiceMinutes(tickets) {
+  const samples = tickets.filter((ticket) => ticket.status === 'ATENDIDA' && ticket.started_at && ticket.finished_at)
+  if (samples.length === 0) return null
+  const totalMs = samples.reduce((sum, ticket) => sum + (Date.parse(ticket.finished_at) - Date.parse(ticket.started_at)), 0)
+  return Math.round(totalMs / samples.length / 6000) / 10
 }
 
 function validText(value, max = 120) {
@@ -277,9 +283,11 @@ export function createApp({
         counterId,
       )
       if (busy) fail(409, 'Atendente ou guichê já possui atendimento em andamento')
-      const state = get('SELECT * FROM queue_state WHERE id = 1')
-      const waiting = all(`SELECT * FROM tickets WHERE day = ? AND status = 'AGUARDANDO' ORDER BY id`, today())
-      const chosen = selectNext(waiting, state.previous_type, state.previous_nonpriority)
+      const day = today()
+      const hasCallsToday = get('SELECT 1 FROM tickets WHERE day = ? AND called_at IS NOT NULL LIMIT 1', day)
+      const previousType = hasCallsToday ? get('SELECT previous_type FROM queue_state WHERE id = 1').previous_type : null
+      const waiting = all(`SELECT * FROM tickets WHERE day = ? AND status = 'AGUARDANDO' ORDER BY id`, day)
+      const chosen = selectNext(waiting, previousType)
       if (!chosen) fail(404, 'Não há senhas aguardando')
       const calledAt = instant()
       run(
@@ -289,11 +297,7 @@ export function createApp({
         calledAt,
         chosen.id,
       )
-      run(
-        'UPDATE queue_state SET previous_type = ?, previous_nonpriority = ? WHERE id = 1',
-        chosen.type,
-        chosen.type === 'SP' ? state.previous_nonpriority : chosen.type,
-      )
+      run('UPDATE queue_state SET previous_type = ? WHERE id = 1', chosen.type)
       record(chosen.id, user.id, counterId, 'CHAMADA')
       return present(chosen.id)
     })
@@ -356,21 +360,22 @@ export function createApp({
         served: count(rows, 'ATENDIDA'),
         noShow: count(rows, 'NAO_COMPARECEU'),
         discarded: count(rows, 'DESCARTADA'),
+        averageMinutes: averageServiceMinutes(rows),
       }
     }
-    const samples = tickets.filter((ticket) => ticket.status === 'ATENDIDA' && ticket.started_at && ticket.finished_at)
-    const averageMinutes = samples.length
-      ? Math.round((samples.reduce((sum, ticket) => sum + (Date.parse(ticket.finished_at) - Date.parse(ticket.started_at)), 0) / samples.length / 60000) * 10) / 10
-      : null
+    const noShow = count(tickets, 'NAO_COMPARECEU')
+    const discarded = count(tickets, 'DESCARTADA')
+    const unservedPercent = tickets.length ? Math.round((noShow + discarded) * 1000 / tickets.length) / 10 : null
     return {
       from,
       to,
       summary: {
         issued: tickets.length,
         served: count(tickets, 'ATENDIDA'),
-        noShow: count(tickets, 'NAO_COMPARECEU'),
-        discarded: count(tickets, 'DESCARTADA'),
-        averageMinutes,
+        noShow,
+        discarded,
+        unservedPercent,
+        averageMinutes: averageServiceMinutes(tickets),
         byType,
       },
       tickets,

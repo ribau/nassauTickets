@@ -12,20 +12,31 @@ function csvCell(value) {
   return `"${String(value ?? '').replaceAll('"', '""')}"`
 }
 
+function reportTime(value) {
+  return value ? formatDateTime(value) : ''
+}
+
+function measure(value, unit) {
+  return value == null ? '' : `${value.toLocaleString('pt-BR')}${unit}`
+}
+
 function downloadCsv(report) {
   const ticketHeader = ['Senha', 'Tipo', 'Emissão', 'Estado', 'Atendente', 'Guichê', 'Primeira chamada', 'Segunda chamada', 'Início', 'Fim']
-  const ticketRows = report.tickets.map((ticket) => [
-    ticket.number,
-    ticket.type,
-    formatDateTime(ticket.issued_at),
-    statusLabel(ticket.status),
-    ticket.attendant,
-    ticket.counter_name,
-    formatDateTime(ticket.called_at),
-    formatDateTime(ticket.recalled_at),
-    formatDateTime(ticket.started_at),
-    formatDateTime(ticket.finished_at),
-  ])
+  const ticketRows = report.tickets.map((ticket) => {
+    const service = ticket.status === 'ATENDIDA' ? ticket : {}
+    return [
+      ticket.number,
+      ticket.type,
+      formatDateTime(ticket.issued_at),
+      statusLabel(ticket.status),
+      service.attendant,
+      service.counter_name,
+      reportTime(service.called_at),
+      reportTime(service.recalled_at),
+      reportTime(service.started_at),
+      reportTime(service.finished_at),
+    ]
+  })
   const auditHeader = ['Senha', 'Evento', 'Atendente', 'Guichê', 'Quando']
   const auditRows = report.audit.map((event) => [
     event.number,
@@ -34,6 +45,8 @@ function downloadCsv(report) {
     event.counter_name,
     formatDateTime(event.occurred_at),
   ])
+  const summary = report.summary
+  const metrics = (row) => [row.issued, row.served, row.noShow, row.discarded, measure(row.averageMinutes, '')]
   const lines = [
     ticketHeader,
     ...ticketRows,
@@ -41,6 +54,12 @@ function downloadCsv(report) {
     ['Auditoria'],
     auditHeader,
     ...auditRows,
+    [],
+    ['Resumo'],
+    ['Tipo', 'Emitidas', 'Atendidas', 'Não compareceu', 'Descartadas', 'Tempo médio (min)'],
+    ['Total', ...metrics(summary)],
+    ...TICKET_TYPES.map(({ code }) => [code, ...metrics(summary.byType[code])]),
+    ['Senhas não atendidas (%)', measure(summary.unservedPercent, '')],
   ]
   const blob = new Blob([`\ufeff${lines.map((row) => row.map(csvCell).join(';')).join('\n')}`], { type: 'text/csv;charset=utf-8' })
   const link = document.createElement('a')
@@ -127,9 +146,36 @@ function Management({ status, offline, run, onMessage }) {
             <li><strong>{summary.served}</strong><span>Atendidas</span></li>
             <li><strong>{summary.noShow}</strong><span>Não compareceu</span></li>
             <li><strong>{summary.discarded}</strong><span>Descartadas</span></li>
-            <li><strong>{summary.averageMinutes == null ? '—' : `${summary.averageMinutes.toLocaleString('pt-BR')} min`}</strong><span>Tempo médio</span></li>
+            <li><strong>{measure(summary.averageMinutes, ' min') || '—'}</strong><span>Tempo médio</span></li>
+            <li><strong>{measure(summary.unservedPercent, '%') || '—'}</strong><span>Não atendidas</span></li>
           </ul>
-          <p>{TICKET_TYPES.map(({ code }) => `${code}: ${summary.byType[code].issued} emitidas / ${summary.byType[code].served} atendidas`).join(' · ')}</p>
+          <div className="table-wrap">
+            <table>
+              <caption>Indicadores por tipo</caption>
+              <thead>
+                <tr>
+                  <th>Tipo</th>
+                  <th>Emitidas</th>
+                  <th>Atendidas</th>
+                  <th>Tempo médio</th>
+                </tr>
+              </thead>
+              <tbody>
+                {TICKET_TYPES.map(({ code, title }) => {
+                  const row = summary.byType[code]
+                  return (
+                    <tr key={code}>
+                      <th scope="row">{code} · {title}</th>
+                      <td>{row.issued}</td>
+                      <td>{row.served}</td>
+                      <td>{measure(row.averageMinutes, ' min') || '—'}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+          <p>A taxa de senhas não atendidas inclui ausências e descartes no fechamento.</p>
           <button className="secondary-button" type="button" onClick={() => downloadCsv(report)}>Baixar relatório e auditoria</button>
           <div className="table-wrap">
             <table>
@@ -137,6 +183,7 @@ function Management({ status, offline, run, onMessage }) {
               <thead>
                 <tr>
                   <th>Senha</th>
+                  <th>Tipo</th>
                   <th>Estado</th>
                   <th>Emissão</th>
                   <th>Atendente / guichê</th>
@@ -146,17 +193,21 @@ function Management({ status, offline, run, onMessage }) {
               </thead>
               <tbody>
                 {report.tickets.length === 0 ? (
-                  <tr><td colSpan="6">Nenhuma senha no período.</td></tr>
-                ) : report.tickets.map((ticket) => (
-                  <tr key={ticket.id}>
-                    <td>{ticket.number}</td>
-                    <td>{statusLabel(ticket.status)}</td>
-                    <td>{formatDateTime(ticket.issued_at)}</td>
-                    <td>{ticket.attendant || '—'} / {ticket.counter_name || '—'}</td>
-                    <td>{formatDateTime(ticket.called_at)}<br />{formatDateTime(ticket.recalled_at)}</td>
-                    <td>{formatDateTime(ticket.started_at)}<br />{formatDateTime(ticket.finished_at)}</td>
-                  </tr>
-                ))}
+                  <tr><td colSpan="7">Nenhuma senha no período.</td></tr>
+                ) : report.tickets.map((ticket) => {
+                  const service = ticket.status === 'ATENDIDA' ? ticket : {}
+                  return (
+                    <tr key={ticket.id}>
+                      <td>{ticket.number}</td>
+                      <td>{ticket.type}</td>
+                      <td>{statusLabel(ticket.status)}</td>
+                      <td>{formatDateTime(ticket.issued_at)}</td>
+                      <td>{[service.attendant, service.counter_name].filter(Boolean).join(' / ')}</td>
+                      <td>{reportTime(service.called_at)}<br />{reportTime(service.recalled_at)}</td>
+                      <td>{reportTime(service.started_at)}<br />{reportTime(service.finished_at)}</td>
+                    </tr>
+                  )
+                })}
               </tbody>
             </table>
           </div>

@@ -32,17 +32,16 @@ export function formatTicket(type, sequence, date) {
 }
 
 /**
- * Alterna SP e não SP sempre que possível. Entre as não prioritárias,
- * alterna SE e SG quando ambas estão disponíveis, evitando inanição de SG.
- * Em cada tipo, respeita a ordem de emissão recebida.
+ * Alterna SP e não SP sempre que possível. Na vez não prioritária,
+ * a retirada de exames precede a senha geral. Cada tipo segue a ordem de emissão.
  */
-export function selectNext(tickets, previousType, previousNonPriorityType) {
+export function selectNext(tickets, previousType) {
   const waiting = tickets.filter((ticket) => ticket.status === STATES.WAITING)
   const first = (type) => waiting.find((ticket) => ticket.type === type)
   const sp = first('SP')
   const se = first('SE')
   const sg = first('SG')
-  const nonPriority = previousNonPriorityType === 'SE' ? (sg ?? se) : (se ?? sg)
+  const nonPriority = se ?? sg
   return (previousType === 'SP' ? (nonPriority ?? sp) : (sp ?? nonPriority)) ?? null
 }
 

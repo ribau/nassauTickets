@@ -10,13 +10,17 @@ test('numeração diária tem data, tipo e três dígitos', () => {
   assert.throws(() => formatTicket('SE', 1000, '2026-12-02'))
 })
 
-test('fila alterna SP com SE e SG e preserva ordem por tipo', () => {
-  const tickets = [waiting('SP', 1), waiting('SP', 2), waiting('SE', 3), waiting('SG', 4)]
-  assert.equal(selectNext(tickets, null, null).id, 1)
-  assert.equal(selectNext(tickets, 'SP', null).id, 3)
-  assert.equal(selectNext(tickets, 'SP', 'SE').id, 4)
-  assert.equal(selectNext([waiting('SP', 2)], 'SP', 'SE').id, 2)
-  assert.equal(selectNext([], 'SP', 'SE'), null)
+test('fila alterna SP com outra prioridade, favorece SE e preserva ordem por tipo', () => {
+  let tickets = [waiting('SG', 1), waiting('SP', 2), waiting('SE', 3), waiting('SP', 4), waiting('SE', 5), waiting('SP', 6)]
+  let previous = null
+  for (const id of [2, 3, 4, 5, 6, 1]) {
+    const next = selectNext(tickets, previous)
+    assert.equal(next.id, id)
+    previous = next.type
+    tickets = tickets.filter((ticket) => ticket.id !== id)
+  }
+  assert.equal(selectNext([waiting('SP', 2)], 'SP').id, 2)
+  assert.equal(selectNext([], 'SP'), null)
 })
 
 test('rechamada é opcional para iniciar e obrigatória para ausência', () => {
